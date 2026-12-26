@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bad Apple — Chess</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #050508;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #mobile {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: #0a0a0f;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 12px;
+  }
+  #mobile h1 { font-size: 1.4rem; font-weight: 900; }
+  #mobile p { color: #94a3b8; max-width: 320px; line-height: 1.45; font-size: 0.95rem; }
+  #app {
+    display: none;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+  }
+  .top {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px;
+    background: #0f172a;
+    border-bottom: 1px solid #1e293b;
+  }
+  button {
+    background: #1e293b;
+    border: 1px solid #475569;
+    color: #f8fafc;
+    font-weight: 700;
+    font-size: 0.8rem;
+    padding: 8px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button.primary { background: #dc2626; border-color: #ef4444; }
+  button.primary:hover { background: #b91c1c; }
+  button:hover { background: #334155; }
+  .meta { font-size: 0.72rem; color: #94a3b8; }
+  input[type=range] { width: 110px; vertical-align: middle; }
+  #stage {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #050508;
+    min-height: 0;
+  }
+  #out {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    max-width: 100%;
+    max-height: 100%;
+    background: #111;
+    border: 2px solid #334155;
+  }
+  video, #src { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div id="mobile">
+  <h1>Desktop only</h1>
+  <p>This Bad Apple chess screen is made for a big display.<br>Open this page on a computer (or turn on desktop site / landscape on a tablet).</p>
+  <p class="meta">Reload after switching.</p>
+</div>
+
+<div id="app">
+  <div class="top">
+    <button class="primary" id="btn-play">Play</button>
+    <button id="btn-pause">Pause</button>
+    <span class="meta">threshold</span>
+    <input type="range" id="thresh" min="40" max="200" value="128">
+    <span class="meta" id="info">ready</span>
+  </div>
+  <div id="stage">
+    <canvas id="out"></canvas>
+  </div>
+</div>
+
+<video id="vid" playsinline muted crossorigin="anonymous"></video>
+<canvas id="src"></canvas>
+
+<script>
+/* ========== CONFIG ========== */
+// Put your published mp4 URL here (same origin is best — e.g. /badapple.mp4 on Vercel)
+const VIDEO_URL = 'badapple.mp4';
+
+const COLS = 72;   // lower = faster; raise for sharper
+const ROWS = 54;
+const CELL = 12;   // pixel size of each chess square on the output canvas
+
+const WHITE_PIECES = ['♙', '♖', '♘', '♗', '♕', '♔'];
+const BLACK_PIECES = ['♟', '♜', '♞', '♝', '♛', '♚'];
+
+/* ========== desktop gate ========== */
+function isDesktop() {
+  // phones -> mobile gate; desktop / wide tablet landscape -> app
+  return window.innerWidth >= 900 || (window.innerWidth >= 768 && window.matchMedia('(orientation: landscape)').matches);
+}
+
+const mobileEl = document.getElementById('mobile');
+const appEl = document.getElementById('app');
+if (isDesktop()) {
+  appEl.style.display = 'flex';
+} else {
+  mobileEl.style.display = 'flex';
+}
+
+/* ========== setup ========== */
+const vid = document.getElementById('vid');
+const src = document.getElementById('src');
+const sctx = src.getContext('2d', { willReadFrequently: true });
+const out = document.getElementById('out');
+const octx = out.getContext('2d');
+const info = document.getElementById('info');
+const threshEl = document.getElementById('thresh');
+
+src.width = COLS;
+src.height = ROWS;
+out.width = COLS * CELL;
+out.height = ROWS * CELL;
+
+// stable piece per cell so frames don't flicker glyph type
+const glyphW = new Array(COLS * ROWS);
+const glyphB = new Array(COLS * ROWS);
+for (let i = 0; i < COLS * ROWS; i++) {
+  glyphW[i] = WHITE_PIECES[(Math.random() * WHITE_PIECES.length) | 0];
+  glyphB[i] = BLACK_PIECES[(Math.random() * BLACK_PIECES.length) | 0];
+}
+
+const LIGHT = '#3d3429';
+const DARK  = '#241e18';
+const LIGHT_ON = '#6b5e4e';
+const DARK_ON  = '#4a4034';
+
+octx.textAlign = 'center';
+octx.textBaseline = 'middle';
+octx.font = 'bold ' + Math.floor(CELL * 0.78) + 'px "Segoe UI Symbol","Apple Color Emoji","Noto Sans Symbols",sans-serif';
+
+let playing = false;
+let raf = 0;
+
+function drawFrame() {
+  if (vid.readyState < 2) return;
+
+  sctx.drawImage(vid, 0, 0, COLS, ROWS);
+  let img;
+  try {
+    img = sctx.getImageData(0, 0, COLS, ROWS).data;
+  } catch (e) {
+    info.textContent = 'Video blocked (CORS). Host mp4 on same site as this page.';
+    playing = false;
+    return;
+  }
+
+  const t = +threshEl.value;
+  const half = CELL / 2;
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const i = y * COLS + x;
+      const o = i * 4;
+      const lum = 0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2];
+      const isWhitePx = lum >= t;
+      const isLightSq = (x + y) % 2 === 0;
+
+      octx.fillStyle = isWhitePx
+        ? (isLightSq ? LIGHT_ON : DARK_ON)
+        : (isLightSq ? LIGHT : DARK);
+      octx.fillRect(x * CELL, y * CELL, CELL, CELL);
+
+      // white pixels -> white pieces, black pixels -> black pieces
+      octx.fillStyle = isWhitePx ? '#f8fafc' : '#0a0a0a';
+      octx.fillText(isWhitePx ? glyphW[i] : glyphB[i], x * CELL + half, y * CELL + half + 0.5);
+    }
+  }
+
+  const sec = vid.currentTime | 0;
+  const dur = isFinite(vid.duration) ? (vid.duration | 0) : '?';
+  info.textContent = COLS + 'x' + ROWS + ' · ' + sec + 's / ' + dur + 's · t=' + t;
+}
+
+function loop() {
+  if (!playing) return;
+  drawFrame();
+  if (vid.ended) {
+    playing = false;
+    info.textContent += ' · done';
+    return;
+  }
+  raf = requestAnimationFrame(loop);
+}
+
+function play() {
+  if (!vid.src) vid.src = VIDEO_URL;
+  vid.muted = true;
+  const p = vid.play();
+  const go = function () {
+    playing = true;
+    cancelAnimationFrame(raf);
+    loop();
+  };
+  if (p && p.then) p.then(go).catch(function () {
+    info.textContent = 'Play blocked — click Play again';
+  });
+  else go();
+}
+
+document.getElementById('btn-play').onclick = play;
+document.getElementById('btn-pause').onclick = function () {
+  playing = false;
+  vid.pause();
+  cancelAnimationFrame(raf);
+};
+threshEl.oninput = function () { if (!playing && vid.readyState >= 2) drawFrame(); };
+
+vid.src = VIDEO_URL;
+vid.addEventListener('loadeddata', function () {
+  drawFrame();
+  info.textContent = COLS + 'x' + ROWS + ' · loaded · hit Play';
+});
+vid.addEventListener('error', function () {
+  info.textContent = 'Could not load video — upload badapple.mp4 next to this page or set VIDEO_URL';
+});
+
+window.addEventListener('resize', function () {
+  if (isDesktop() && appEl.style.display !== 'flex') {
+    mobileEl.style.display = 'none';
+    appEl.style.display = 'flex';
+  }
+});
+</script>
+</body>
+</html>
