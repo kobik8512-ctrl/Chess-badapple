@@ -61,12 +61,13 @@ video {
 // ==========================================
 
 const SIZE = 64;
-const ZOOM_DURATION = 5000;
+
+// Faster camera zoom: 1.8 seconds.
+const ZOOM_DURATION = 1800;
 
 const WHITE = ["♙","♖","♘","♗","♕","♔"];
 const BLACK = ["♟","♜","♞","♝","♛","♚"];
 
-// Grayscale colors matching Bad Apple.
 const LIGHT = "#d0d0d0";
 const DARK = "#555555";
 
@@ -202,7 +203,6 @@ let phase = "board";
 let selected = null;
 let zoomStart = 0;
 let videoUnlocked = false;
-let videoStarted = false;
 
 // ==========================================
 // DRAW PIECE
@@ -241,8 +241,6 @@ function drawPiece(piece, x, y, cell, mode) {
 
   } else {
 
-    // Giant board pieces are all black.
-
     ctx.fillStyle = "#050505";
 
     ctx.fillText(
@@ -273,8 +271,6 @@ function drawMessage(board) {
   ctx.textBaseline = "middle";
 
   ctx.fillStyle = "#ffffff";
-
-  // Subtle shadow.
   ctx.shadowColor = "#000000";
   ctx.shadowBlur = 8;
 
@@ -445,8 +441,6 @@ function drawBadApple() {
         const px = board.x + x * cell;
         const py = board.y + y * cell;
 
-        // Black and white squares.
-
         ctx.fillStyle = white
           ? (light ? "#f0f0f0" : "#aaaaaa")
           : (light ? "#292929" : "#080808");
@@ -505,15 +499,7 @@ function unlockVideo() {
   video.muted = true;
   video.currentTime = 0;
 
-  // Start muted during the zoom.
-  // This makes the later audio playback more reliable
-  // on mobile browsers.
-
-  video.play().then(() => {
-
-    videoStarted = true;
-
-  }).catch(error => {
+  video.play().catch(error => {
 
     console.warn("Video start:", error);
 
@@ -521,7 +507,7 @@ function unlockVideo() {
 }
 
 // ==========================================
-// START VIDEO FROM THE BEGINNING
+// START BAD APPLE
 // ==========================================
 
 function startBadApple() {
@@ -530,10 +516,7 @@ function startBadApple() {
 
   function playFromBeginning() {
 
-    video.removeEventListener(
-      "seeked",
-      playFromBeginning
-    );
+    video.removeEventListener("seeked", playFromBeginning);
 
     video.muted = false;
     video.volume = 1;
@@ -544,12 +527,11 @@ function startBadApple() {
 
     }).catch(error => {
 
-      console.error("Audio/video playback failed:", error);
+      console.error("Playback failed:", error);
 
       phase = "videoError";
 
     });
-
   }
 
   function seekToStart() {
@@ -582,7 +564,6 @@ function startBadApple() {
       video.currentTime = 0;
 
     }
-
   }
 
   seekToStart();
@@ -629,8 +610,6 @@ canvas.addEventListener("pointerdown", function(event) {
 
   const index = y * 8 + x;
 
-  // Select white piece.
-
   if (selected === null) {
 
     if (pieces[index] && WHITE.includes(pieces[index])) {
@@ -642,17 +621,12 @@ canvas.addEventListener("pointerdown", function(event) {
     return;
   }
 
-  // Select another white piece.
-
   if (pieces[index] && WHITE.includes(pieces[index])) {
 
     selected = index;
     return;
 
   }
-
-  // Move/swap the piece.
-  // Nothing disappears.
 
   const temp = pieces[index];
 
