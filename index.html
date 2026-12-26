@@ -50,23 +50,25 @@ video {
   id="video"
   src="badapple.mp4"
   playsinline
-  preload="auto">
+  preload="auto"
+  crossorigin="anonymous">
 </video>
 
 <script>
 
-// ======================================
+// ==========================================
 // SETTINGS
-// ======================================
+// ==========================================
 
 const SIZE = 64;
 const ZOOM_DURATION = 5000;
 
 const WHITE = ["♙","♖","♘","♗","♕","♔"];
-const BLACK = ["♟","♜","♝","♛","♚","♝"];
+const BLACK = ["♟","♜","♞","♝","♛","♚"];
 
-const LIGHT = "#e9d8b5";
-const DARK = "#78604a";
+// Grayscale colors matching Bad Apple.
+const LIGHT = "#d0d0d0";
+const DARK = "#555555";
 
 const canvas = document.getElementById("board");
 const ctx = canvas.getContext("2d");
@@ -81,9 +83,9 @@ const sctx = source.getContext("2d", {
   willReadFrequently: true
 });
 
-// ======================================
-// RESIZE
-// ======================================
+// ==========================================
+// SCREEN SIZE
+// ==========================================
 
 let width = 0;
 let height = 0;
@@ -96,8 +98,8 @@ function resize() {
 
   dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  canvas.width = Math.floor(width * dpr);
-  canvas.height = Math.floor(height * dpr);
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -105,12 +107,9 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
-// ======================================
-// SQUARE BOARD DIMENSIONS
-// ======================================
-
-// This is the important fix.
-// The board is ALWAYS square.
+// ==========================================
+// SQUARE BOARD POSITION
+// ==========================================
 
 function getBoard() {
 
@@ -123,9 +122,9 @@ function getBoard() {
   };
 }
 
-// ======================================
+// ==========================================
 // RANDOM GENERATOR
-// ======================================
+// ==========================================
 
 let seed = 123456789;
 
@@ -138,14 +137,12 @@ function random() {
 
 function randomBlackPiece() {
 
-  return BLACK[
-    Math.floor(random() * BLACK.length)
-  ];
+  return BLACK[Math.floor(random() * BLACK.length)];
 }
 
-// ======================================
+// ==========================================
 // NORMAL CHESSBOARD
-// ======================================
+// ==========================================
 
 let pieces = [
 
@@ -162,9 +159,9 @@ let pieces = [
 
 ];
 
-// ======================================
-// GIANT BOARD
-// ======================================
+// ==========================================
+// GIANT 64x64 BOARD
+// ==========================================
 
 let giantPieces = new Array(SIZE * SIZE);
 
@@ -172,12 +169,12 @@ function generateGiantBoard() {
 
   for (let i = 0; i < SIZE * SIZE; i++) {
 
-    // Every square receives a black piece.
     giantPieces[i] = randomBlackPiece();
 
   }
 
-  // Keep the original chessboard in the center.
+  // Original chessboard stays in the middle.
+
   const center = 28;
 
   for (let y = 0; y < 8; y++) {
@@ -197,18 +194,19 @@ function generateGiantBoard() {
   }
 }
 
-// ======================================
+// ==========================================
 // GAME STATE
-// ======================================
+// ==========================================
 
 let phase = "board";
 let selected = null;
 let zoomStart = 0;
 let videoUnlocked = false;
+let videoStarted = false;
 
-// ======================================
+// ==========================================
 // DRAW PIECE
-// ======================================
+// ==========================================
 
 function drawPiece(piece, x, y, cell, mode) {
 
@@ -243,7 +241,8 @@ function drawPiece(piece, x, y, cell, mode) {
 
   } else {
 
-    // Giant board: every piece black.
+    // Giant board pieces are all black.
+
     ctx.fillStyle = "#050505";
 
     ctx.fillText(
@@ -251,44 +250,51 @@ function drawPiece(piece, x, y, cell, mode) {
       x + cell / 2,
       y + cell / 2
     );
+
   }
 }
 
-// ======================================
-// MOVE PIECE MESSAGE
-// ======================================
+// ==========================================
+// BIG MOVE MESSAGE
+// ==========================================
 
 function drawMessage(board) {
 
   ctx.save();
 
+  const fontSize = Math.max(
+    24,
+    Math.min(38, width * 0.065)
+  );
+
+  ctx.font = `900 ${fontSize}px system-ui`;
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const fontSize = Math.max(
-    13,
-    Math.min(20, width * 0.045)
-  );
+  ctx.fillStyle = "#ffffff";
 
-  ctx.font = `bold ${fontSize}px system-ui`;
+  // Subtle shadow.
+  ctx.shadowColor = "#000000";
+  ctx.shadowBlur = 8;
 
-  ctx.fillStyle = "#eeeeee";
+  const pulse =
+    0.8 + Math.sin(performance.now() / 400) * 0.2;
 
-  ctx.globalAlpha =
-    0.85 + Math.sin(performance.now() / 500) * 0.15;
+  ctx.globalAlpha = pulse;
 
   ctx.fillText(
     "MOVE A PIECE",
     width / 2,
-    Math.max(24, board.y - 32)
+    Math.max(40, board.y - 45)
   );
 
   ctx.restore();
 }
 
-// ======================================
+// ==========================================
 // DRAW NORMAL BOARD
-// ======================================
+// ==========================================
 
 function drawNormalBoard() {
 
@@ -319,9 +325,10 @@ function drawNormalBoard() {
 
       if (selected === index) {
 
-        ctx.fillStyle = "rgba(255,220,80,0.5)";
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
 
         ctx.fillRect(px, py, cell, cell);
+
       }
 
       drawPiece(
@@ -338,9 +345,9 @@ function drawNormalBoard() {
   drawMessage(board);
 }
 
-// ======================================
+// ==========================================
 // CAMERA ZOOM
-// ======================================
+// ==========================================
 
 function ease(t) {
 
@@ -352,9 +359,9 @@ function drawZoom(progress) {
 
   const board = getBoard();
 
-  const cell = board.size / (8 + 56 * ease(progress));
-
   const visible = 8 + 56 * ease(progress);
+
+  const cell = board.size / visible;
 
   const start = 32 - visible / 2;
 
@@ -395,9 +402,9 @@ function drawZoom(progress) {
   }
 }
 
-// ======================================
-// BAD APPLE
-// ======================================
+// ==========================================
+// BAD APPLE RENDERING
+// ==========================================
 
 function drawBadApple() {
 
@@ -437,6 +444,8 @@ function drawBadApple() {
 
         const px = board.x + x * cell;
         const py = board.y + y * cell;
+
+        // Black and white squares.
 
         ctx.fillStyle = white
           ? (light ? "#f0f0f0" : "#aaaaaa")
@@ -478,14 +487,14 @@ function drawBadApple() {
 
   } catch (error) {
 
-    console.error(error);
+    console.error("Rendering error:", error);
 
   }
 }
 
-// ======================================
-// UNLOCK VIDEO AND AUDIO
-// ======================================
+// ==========================================
+// UNLOCK VIDEO ON FIRST MOVE
+// ==========================================
 
 function unlockVideo() {
 
@@ -493,47 +502,95 @@ function unlockVideo() {
 
   videoUnlocked = true;
 
-  // Start video muted on the first user interaction.
-  // This unlocks playback on mobile browsers.
   video.muted = true;
   video.currentTime = 0;
 
-  video.play().catch(error => {
-    console.warn("Video preload:", error);
-  });
-}
+  // Start muted during the zoom.
+  // This makes the later audio playback more reliable
+  // on mobile browsers.
 
-// ======================================
-// START BAD APPLE WITH MUSIC
-// ======================================
-
-function startBadApple() {
-
-  // Restart at the beginning.
-  video.currentTime = 0;
-
-  // Unmute the original MP4 soundtrack.
-  video.muted = false;
-  video.volume = 1;
-
-  // The video was already started by the first click.
-  // Restart it with audio enabled.
   video.play().then(() => {
 
-    phase = "playing";
+    videoStarted = true;
 
   }).catch(error => {
 
-    console.error("Video playback error:", error);
-
-    phase = "videoError";
+    console.warn("Video start:", error);
 
   });
 }
 
-// ======================================
+// ==========================================
+// START VIDEO FROM THE BEGINNING
+// ==========================================
+
+function startBadApple() {
+
+  phase = "loading";
+
+  function playFromBeginning() {
+
+    video.removeEventListener(
+      "seeked",
+      playFromBeginning
+    );
+
+    video.muted = false;
+    video.volume = 1;
+
+    video.play().then(() => {
+
+      phase = "playing";
+
+    }).catch(error => {
+
+      console.error("Audio/video playback failed:", error);
+
+      phase = "videoError";
+
+    });
+
+  }
+
+  function seekToStart() {
+
+    if (video.readyState < 2) {
+
+      video.addEventListener(
+        "loadeddata",
+        seekToStart,
+        { once: true }
+      );
+
+      return;
+    }
+
+    video.pause();
+
+    if (video.currentTime < 0.05) {
+
+      playFromBeginning();
+
+    } else {
+
+      video.addEventListener(
+        "seeked",
+        playFromBeginning,
+        { once: true }
+      );
+
+      video.currentTime = 0;
+
+    }
+
+  }
+
+  seekToStart();
+}
+
+// ==========================================
 // START TRANSFORMATION
-// ======================================
+// ==========================================
 
 function startTransformation() {
 
@@ -544,12 +601,13 @@ function startTransformation() {
   unlockVideo();
 
   phase = "zoom";
+
   zoomStart = performance.now();
 }
 
-// ======================================
+// ==========================================
 // PLAYER INPUT
-// ======================================
+// ==========================================
 
 canvas.addEventListener("pointerdown", function(event) {
 
@@ -572,16 +630,20 @@ canvas.addEventListener("pointerdown", function(event) {
   const index = y * 8 + x;
 
   // Select white piece.
+
   if (selected === null) {
 
     if (pieces[index] && WHITE.includes(pieces[index])) {
+
       selected = index;
+
     }
 
     return;
   }
 
   // Select another white piece.
+
   if (pieces[index] && WHITE.includes(pieces[index])) {
 
     selected = index;
@@ -589,7 +651,9 @@ canvas.addEventListener("pointerdown", function(event) {
 
   }
 
-  // Swap pieces.
+  // Move/swap the piece.
+  // Nothing disappears.
+
   const temp = pieces[index];
 
   pieces[index] = pieces[selected];
@@ -597,14 +661,13 @@ canvas.addEventListener("pointerdown", function(event) {
 
   selected = null;
 
-  // Start cinematic.
   startTransformation();
 
 });
 
-// ======================================
+// ==========================================
 // MAIN ANIMATION LOOP
-// ======================================
+// ==========================================
 
 function animate(now) {
 
@@ -625,8 +688,6 @@ function animate(now) {
 
     if (progress >= 1) {
 
-      phase = "loading";
-
       startBadApple();
 
     }
@@ -644,7 +705,9 @@ function animate(now) {
     drawBadApple();
 
     if (video.ended) {
+
       phase = "finished";
+
     }
 
   }
@@ -664,9 +727,9 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 
-// ======================================
+// ==========================================
 // START
-// ======================================
+// ==========================================
 
 requestAnimationFrame(animate);
 
