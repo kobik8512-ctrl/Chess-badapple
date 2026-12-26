@@ -1,258 +1,592 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Bad Apple — Chess</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Bad Apple Chess</title>
+
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%;
-    height: 100%;
-    background: #050508;
-    color: #e2e8f0;
-    font-family: system-ui, -apple-system, sans-serif;
-    overflow: hidden;
-  }
-  #mobile {
-    display: none;
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: #0a0a0f;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 24px;
-    gap: 12px;
-  }
-  #mobile h1 { font-size: 1.4rem; font-weight: 900; }
-  #mobile p { color: #94a3b8; max-width: 320px; line-height: 1.45; font-size: 0.95rem; }
-  #app {
-    display: none;
-    width: 100%;
-    height: 100%;
-    flex-direction: column;
-  }
-  .top {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: center;
-    padding: 8px 10px;
-    background: #0f172a;
-    border-bottom: 1px solid #1e293b;
-  }
-  button {
-    background: #1e293b;
-    border: 1px solid #475569;
-    color: #f8fafc;
-    font-weight: 700;
-    font-size: 0.8rem;
-    padding: 8px 14px;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-  button.primary { background: #dc2626; border-color: #ef4444; }
-  button.primary:hover { background: #b91c1c; }
-  button:hover { background: #334155; }
-  .meta { font-size: 0.72rem; color: #94a3b8; }
-  input[type=range] { width: 110px; vertical-align: middle; }
-  #stage {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #050508;
-    min-height: 0;
-  }
-  #out {
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-    max-width: 100%;
-    max-height: 100%;
-    background: #111;
-    border: 2px solid #334155;
-  }
-  video, #src { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050505;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: pointer;
+  touch-action: none;
+}
+
+video {
+  display: none;
+}
 </style>
 </head>
+
 <body>
 
-<div id="mobile">
-  <h1>Desktop only</h1>
-  <p>This Bad Apple chess screen is made for a big display.<br>Open this page on a computer (or turn on desktop site / landscape on a tablet).</p>
-  <p class="meta">Reload after switching.</p>
-</div>
-
-<div id="app">
-  <div class="top">
-    <button class="primary" id="btn-play">Play</button>
-    <button id="btn-pause">Pause</button>
-    <span class="meta">threshold</span>
-    <input type="range" id="thresh" min="40" max="200" value="128">
-    <span class="meta" id="info">ready</span>
-  </div>
-  <div id="stage">
-    <canvas id="out"></canvas>
-  </div>
-</div>
-
-<video id="vid" playsinline muted crossorigin="anonymous"></video>
-<canvas id="src"></canvas>
+<canvas id="board"></canvas>
+<video id="video" src="badapple.mp4" muted playsinline preload="auto"></video>
 
 <script>
-/* ========== CONFIG ========== */
-// Put your published mp4 URL here (same origin is best — e.g. /badapple.mp4 on Vercel)
-const VIDEO_URL = 'badapple.mp4';
 
-const COLS = 72;   // lower = faster; raise for sharper
-const ROWS = 54;
-const CELL = 12;   // pixel size of each chess square on the output canvas
+// ========================================
+// CONFIG
+// ========================================
 
-const WHITE_PIECES = ['♙', '♖', '♘', '♗', '♕', '♔'];
-const BLACK_PIECES = ['♟', '♜', '♞', '♝', '♛', '♚'];
+const SIZE = 64;
+const ZOOM_DURATION = 5000;
 
-/* ========== desktop gate ========== */
-function isDesktop() {
-  // phones -> mobile gate; desktop / wide tablet landscape -> app
-  return window.innerWidth >= 900 || (window.innerWidth >= 768 && window.matchMedia('(orientation: landscape)').matches);
+const WHITE = ["♙","♖","♘","♗","♕","♔"];
+const BLACK = ["♟","♜","♞","♝","♛","♚"];
+
+const LIGHT = "#e9d8b5";
+const DARK = "#78604a";
+
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+
+const video = document.getElementById("video");
+
+const source = document.createElement("canvas");
+source.width = SIZE;
+source.height = SIZE;
+
+const sctx = source.getContext("2d", {
+  willReadFrequently: true
+});
+
+// ========================================
+// CANVAS RESIZE
+// ========================================
+
+let width, height, dpr;
+
+function resize() {
+  width = window.innerWidth;
+  height = window.innerHeight;
+
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-const mobileEl = document.getElementById('mobile');
-const appEl = document.getElementById('app');
-if (isDesktop()) {
-  appEl.style.display = 'flex';
-} else {
-  mobileEl.style.display = 'flex';
+window.addEventListener("resize", resize);
+resize();
+
+// ========================================
+// RANDOM GENERATOR
+// ========================================
+
+let seed = 987654321;
+
+function random() {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
 }
 
-/* ========== setup ========== */
-const vid = document.getElementById('vid');
-const src = document.getElementById('src');
-const sctx = src.getContext('2d', { willReadFrequently: true });
-const out = document.getElementById('out');
-const octx = out.getContext('2d');
-const info = document.getElementById('info');
-const threshEl = document.getElementById('thresh');
-
-src.width = COLS;
-src.height = ROWS;
-out.width = COLS * CELL;
-out.height = ROWS * CELL;
-
-// stable piece per cell so frames don't flicker glyph type
-const glyphW = new Array(COLS * ROWS);
-const glyphB = new Array(COLS * ROWS);
-for (let i = 0; i < COLS * ROWS; i++) {
-  glyphW[i] = WHITE_PIECES[(Math.random() * WHITE_PIECES.length) | 0];
-  glyphB[i] = BLACK_PIECES[(Math.random() * BLACK_PIECES.length) | 0];
+function randomBlackPiece() {
+  return BLACK[Math.floor(random() * BLACK.length)];
 }
 
-const LIGHT = '#3d3429';
-const DARK  = '#241e18';
-const LIGHT_ON = '#6b5e4e';
-const DARK_ON  = '#4a4034';
+// ========================================
+// NORMAL CHESS STARTING POSITION
+// ========================================
 
-octx.textAlign = 'center';
-octx.textBaseline = 'middle';
-octx.font = 'bold ' + Math.floor(CELL * 0.78) + 'px "Segoe UI Symbol","Apple Color Emoji","Noto Sans Symbols",sans-serif';
+let pieces = [
+  "♜","♞","♝","♛","♚","♝","♞","♜",
+  "♟","♟","♟","♟","♟","♟","♟","♟",
 
-let playing = false;
-let raf = 0;
+  null,null,null,null,null,null,null,null,
+  null,null,null,null,null,null,null,null,
+  null,null,null,null,null,null,null,null,
+  null,null,null,null,null,null,null,null,
 
-function drawFrame() {
-  if (vid.readyState < 2) return;
+  "♙","♙","♙","♙","♙","♙","♙","♙",
+  "♖","♘","♗","♕","♔","♗","♘","♖"
+];
 
-  sctx.drawImage(vid, 0, 0, COLS, ROWS);
-  let img;
-  try {
-    img = sctx.getImageData(0, 0, COLS, ROWS).data;
-  } catch (e) {
-    info.textContent = 'Video blocked (CORS). Host mp4 on same site as this page.';
-    playing = false;
-    return;
+// ========================================
+// GIANT 64x64 BOARD
+// ========================================
+
+let giantPieces = new Array(SIZE * SIZE);
+
+const CENTER = 28;
+
+function generateGiantBoard() {
+
+  // Fill every square with a random BLACK piece.
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    giantPieces[i] = randomBlackPiece();
   }
 
-  const t = +threshEl.value;
-  const half = CELL / 2;
+  // Put the original chessboard in the center.
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
 
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const i = y * COLS + x;
-      const o = i * 4;
-      const lum = 0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2];
-      const isWhitePx = lum >= t;
-      const isLightSq = (x + y) % 2 === 0;
+      const original = y * 8 + x;
 
-      octx.fillStyle = isWhitePx
-        ? (isLightSq ? LIGHT_ON : DARK_ON)
-        : (isLightSq ? LIGHT : DARK);
-      octx.fillRect(x * CELL, y * CELL, CELL, CELL);
+      const giant =
+        (y + CENTER) * SIZE + (x + CENTER);
 
-      // white pixels -> white pieces, black pixels -> black pieces
-      octx.fillStyle = isWhitePx ? '#f8fafc' : '#0a0a0a';
-      octx.fillText(isWhitePx ? glyphW[i] : glyphB[i], x * CELL + half, y * CELL + half + 0.5);
+      if (pieces[original]) {
+        giantPieces[giant] = pieces[original];
+      }
+    }
+  }
+}
+
+// ========================================
+// GAME STATE
+// ========================================
+
+let phase = "board";
+let selected = null;
+let zoomStart = 0;
+let videoStarted = false;
+
+// ========================================
+// DRAW PIECES
+// ========================================
+
+function drawPiece(piece, x, y, cell, mode) {
+
+  if (!piece) return;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font =
+    `bold ${cell * 0.76}px "Segoe UI Symbol", "Noto Sans Symbols", serif`;
+
+  if (mode === "normal") {
+
+    const isWhite = WHITE.includes(piece);
+
+    ctx.fillStyle = isWhite ? "#ffffff" : "#080808";
+    ctx.strokeStyle = isWhite ? "#292929" : "#eeeeee";
+    ctx.lineWidth = Math.max(0.5, cell * 0.025);
+
+    ctx.strokeText(
+      piece,
+      x + cell / 2,
+      y + cell / 2
+    );
+
+    ctx.fillText(
+      piece,
+      x + cell / 2,
+      y + cell / 2
+    );
+
+  } else {
+
+    // During zoom: EVERY piece is black.
+    ctx.fillStyle = "#050505";
+
+    ctx.fillText(
+      piece,
+      x + cell / 2,
+      y + cell / 2
+    );
+  }
+}
+
+// ========================================
+// NORMAL 8x8 CHESSBOARD
+// ========================================
+
+function drawNormalBoard() {
+
+  const boardSize = Math.min(width, height);
+  const cell = boardSize / 8;
+
+  const offsetX = (width - boardSize) / 2;
+  const offsetY = (height - boardSize) / 2;
+
+  ctx.fillStyle = "#050505";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+
+      const index = y * 8 + x;
+
+      ctx.fillStyle =
+        (x + y) % 2 === 0 ? LIGHT : DARK;
+
+      ctx.fillRect(
+        x * cell,
+        y * cell,
+        cell + 0.5,
+        cell + 0.5
+      );
+
+      if (selected === index) {
+        ctx.fillStyle = "rgba(255,220,80,0.5)";
+        ctx.fillRect(
+          x * cell,
+          y * cell,
+          cell,
+          cell
+        );
+      }
+
+      drawPiece(
+        pieces[index],
+        x * cell,
+        y * cell,
+        cell,
+        "normal"
+      );
     }
   }
 
-  const sec = vid.currentTime | 0;
-  const dur = isFinite(vid.duration) ? (vid.duration | 0) : '?';
-  info.textContent = COLS + 'x' + ROWS + ' · ' + sec + 's / ' + dur + 's · t=' + t;
+  ctx.restore();
 }
 
-function loop() {
-  if (!playing) return;
-  drawFrame();
-  if (vid.ended) {
-    playing = false;
-    info.textContent += ' · done';
+// ========================================
+// ZOOM ANIMATION
+// ========================================
+
+function ease(t) {
+  return 1 - Math.pow(1 - t, 4);
+}
+
+function drawZoom(progress) {
+
+  const boardSize = Math.min(width, height);
+
+  const offsetX = (width - boardSize) / 2;
+  const offsetY = (height - boardSize) / 2;
+
+  // Gradually reveal more squares.
+  const visible = 8 + 56 * ease(progress);
+
+  const cell = boardSize / visible;
+
+  // Keep original board in the center.
+  const start = CENTER + 4 - visible / 2;
+
+  ctx.fillStyle = "#050505";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+
+  const firstX = Math.max(0, Math.floor(start));
+  const firstY = Math.max(0, Math.floor(start));
+
+  const lastX = Math.min(SIZE, Math.ceil(start + visible));
+  const lastY = Math.min(SIZE, Math.ceil(start + visible));
+
+  for (let y = firstY; y < lastY; y++) {
+    for (let x = firstX; x < lastX; x++) {
+
+      const screenX = (x - start) * cell;
+      const screenY = (y - start) * cell;
+
+      const index = y * SIZE + x;
+
+      const light = (x + y) % 2 === 0;
+
+      ctx.fillStyle = light ? LIGHT : DARK;
+
+      ctx.fillRect(
+        screenX,
+        screenY,
+        cell + 0.5,
+        cell + 0.5
+      );
+
+      // All giant-board pieces stay black.
+      drawPiece(
+        giantPieces[index],
+        screenX,
+        screenY,
+        cell,
+        "zoom"
+      );
+    }
+  }
+
+  ctx.restore();
+}
+
+// ========================================
+// BAD APPLE VIDEO RENDERING
+// ========================================
+
+function drawBadApple() {
+
+  if (video.readyState < 2) return;
+
+  try {
+
+    sctx.drawImage(video, 0, 0, SIZE, SIZE);
+
+    const pixels = sctx.getImageData(
+      0, 0, SIZE, SIZE
+    ).data;
+
+    const boardSize = Math.min(width, height);
+
+    const cell = boardSize / SIZE;
+
+    const offsetX = (width - boardSize) / 2;
+    const offsetY = (height - boardSize) / 2;
+
+    ctx.fillStyle = "#050505";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+
+        const index = y * SIZE + x;
+        const p = index * 4;
+
+        const brightness =
+          0.299 * pixels[p] +
+          0.587 * pixels[p + 1] +
+          0.114 * pixels[p + 2];
+
+        const white = brightness >= 128;
+
+        const light = (x + y) % 2 === 0;
+
+        ctx.fillStyle = white
+          ? (light ? "#e9d8b5" : "#78604a")
+          : (light ? "#3d3429" : "#241e18");
+
+        ctx.fillRect(
+          x * cell,
+          y * cell,
+          cell + 0.5,
+          cell + 0.5
+        );
+
+        // Video pixels determine piece color.
+        const glyph = white
+          ? WHITE[index % WHITE.length]
+          : BLACK[index % BLACK.length];
+
+        ctx.fillStyle = white ? "#ffffff" : "#050505";
+
+        ctx.font =
+          `bold ${cell * 0.78}px "Segoe UI Symbol", serif`;
+
+        ctx.fillText(
+          glyph,
+          x * cell + cell / 2,
+          y * cell + cell / 2
+        );
+      }
+    }
+
+    ctx.restore();
+
+  } catch (error) {
+    console.error("Video rendering error:", error);
+  }
+}
+
+// ========================================
+// START BAD APPLE
+// ========================================
+
+function startBadApple() {
+
+  if (videoStarted) return;
+
+  videoStarted = true;
+
+  video.currentTime = 0;
+  video.muted = true;
+
+  video.play().then(() => {
+
+    phase = "playing";
+
+  }).catch(error => {
+
+    console.error("Bad Apple playback failed:", error);
+
+    phase = "videoError";
+  });
+}
+
+// ========================================
+// START ZOOM
+// ========================================
+
+function startTransformation() {
+
+  if (phase !== "board") return;
+
+  generateGiantBoard();
+
+  phase = "zoom";
+
+  zoomStart = performance.now();
+}
+
+// ========================================
+// PLAYER INPUT
+// ========================================
+
+canvas.addEventListener("click", function(event) {
+
+  if (phase !== "board") return;
+
+  const boardSize = Math.min(width, height);
+
+  const offsetX = (width - boardSize) / 2;
+  const offsetY = (height - boardSize) / 2;
+
+  const cell = boardSize / 8;
+
+  const x = Math.floor(
+    (event.clientX - offsetX) / cell
+  );
+
+  const y = Math.floor(
+    (event.clientY - offsetY) / cell
+  );
+
+  if (x < 0 || x >= 8 || y < 0 || y >= 8) return;
+
+  const index = y * 8 + x;
+
+  // Select white piece.
+  if (selected === null) {
+
+    if (pieces[index] && WHITE.includes(pieces[index])) {
+      selected = index;
+    }
+
     return;
   }
-  raf = requestAnimationFrame(loop);
-}
 
-function play() {
-  if (!vid.src) vid.src = VIDEO_URL;
-  vid.muted = true;
-  const p = vid.play();
-  const go = function () {
-    playing = true;
-    cancelAnimationFrame(raf);
-    loop();
-  };
-  if (p && p.then) p.then(go).catch(function () {
-    info.textContent = 'Play blocked — click Play again';
-  });
-  else go();
-}
-
-document.getElementById('btn-play').onclick = play;
-document.getElementById('btn-pause').onclick = function () {
-  playing = false;
-  vid.pause();
-  cancelAnimationFrame(raf);
-};
-threshEl.oninput = function () { if (!playing && vid.readyState >= 2) drawFrame(); };
-
-vid.src = VIDEO_URL;
-vid.addEventListener('loadeddata', function () {
-  drawFrame();
-  info.textContent = COLS + 'x' + ROWS + ' · loaded · hit Play';
-});
-vid.addEventListener('error', function () {
-  info.textContent = 'Could not load video — upload badapple.mp4 next to this page or set VIDEO_URL';
-});
-
-window.addEventListener('resize', function () {
-  if (isDesktop() && appEl.style.display !== 'flex') {
-    mobileEl.style.display = 'none';
-    appEl.style.display = 'flex';
+  // Select another white piece.
+  if (pieces[index] && WHITE.includes(pieces[index])) {
+    selected = index;
+    return;
   }
+
+  // Swap pieces instead of deleting them.
+  const temp = pieces[index];
+
+  pieces[index] = pieces[selected];
+  pieces[selected] = temp;
+
+  selected = null;
+
+  // Begin the cinematic.
+  startTransformation();
 });
+
+// ========================================
+// MAIN LOOP
+// ========================================
+
+function animate(now) {
+
+  if (phase === "board") {
+
+    drawNormalBoard();
+
+  }
+
+  else if (phase === "zoom") {
+
+    const progress = Math.min(
+      1,
+      (now - zoomStart) / ZOOM_DURATION
+    );
+
+    drawZoom(progress);
+
+    if (progress >= 1) {
+
+      phase = "loading";
+
+      if (video.readyState >= 3) {
+
+        startBadApple();
+
+      } else {
+
+        video.addEventListener(
+          "canplay",
+          startBadApple,
+          { once: true }
+        );
+
+        video.load();
+      }
+    }
+  }
+
+  else if (phase === "loading") {
+
+    drawZoom(1);
+
+  }
+
+  else if (phase === "playing") {
+
+    drawBadApple();
+
+    if (video.ended) {
+      phase = "finished";
+    }
+  }
+
+  else if (phase === "finished") {
+
+    drawBadApple();
+
+  }
+
+  else if (phase === "videoError") {
+
+    drawZoom(1);
+
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// ========================================
+// START
+// ========================================
+
+requestAnimationFrame(animate);
+
 </script>
 </body>
 </html>
